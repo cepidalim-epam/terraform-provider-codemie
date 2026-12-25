@@ -19,5 +19,7 @@
 - Added user- and project-scoped integration resources for Webhook, MCP, Scheduler, Jira, OpenAPI, and Git, including import support.
 - Added an integration module, examples, and documentation.
 
-## 0.3.1 - Unreleased
+## 0.4.0 - Released
+- Added assistant settings for file attachments, disabled context tools, reasoning effort, interactive mode, tool output visibility, and tool call permissions.
+- Added assistant module validation for at most three categories and opt-in validation against known or deployment-specific category IDs.
 - Documented the required resource type and ID for webhook integrations.

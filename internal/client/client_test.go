@@ -11,6 +11,80 @@ import (
 	"testing"
 )
 
+func TestAssistantFieldsOverHTTP(t *testing.T) {
+	mux := http.NewServeMux()
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"access_token":"token","token_type":"Bearer","expires_in":3600}`))
+	})
+	checkWrite := func(r *http.Request) {
+		var fields map[string]json.RawMessage
+		if err := json.NewDecoder(r.Body).Decode(&fields); err != nil {
+			t.Error(err)
+			return
+		}
+		for key, want := range map[string]string{
+			"file_attachment_enabled": "false", "interactive_enabled": "false", "hide_tool_outputs": "false",
+			"effort": `"medium"`, "disabled_context_tools": "[]", "categories": "[]",
+			"tool_permissions": `{"allow_override":false}`,
+		} {
+			if got := string(fields[key]); got != want {
+				t.Errorf("%s %s = %s, want %s", r.Method, key, got, want)
+			}
+		}
+	}
+	mux.HandleFunc("POST /v1/assistants", func(w http.ResponseWriter, r *http.Request) {
+		checkWrite(r)
+		_, _ = w.Write([]byte(`{"assistantId":"example"}`))
+	})
+	mux.HandleFunc("PUT /v1/assistants/example", func(w http.ResponseWriter, r *http.Request) {
+		checkWrite(r)
+		_, _ = w.Write([]byte(`{"message":"updated"}`))
+	})
+	mux.HandleFunc("GET /v1/assistants/id/example", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"example","categories":[{"id":"devops","name":"DevOps"},{"id":"engineering","name":"Engineering"}],"tool_permissions":{"tool_call_policy":"ask_for_approval","allow_override":false}}`))
+	})
+	mux.HandleFunc("GET /v1/assistants/id/string-categories", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"string-categories","categories":["devops","engineering"]}`))
+	})
+	api, err := New(Config{Host: server.URL, TokenURL: server.URL + "/token", ClientID: "id", ClientSecret: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	disabled, effort, empty := false, "medium", []string{}
+	request := &AssistantRequest{
+		Name: "Example", FileAttachmentEnabled: &disabled, InteractiveEnabled: &disabled, HideToolOutputs: &disabled,
+		Effort: &effort, DisabledContextTools: &empty, Categories: &empty, ToolPermissions: &ToolPermissions{AllowOverride: &disabled},
+	}
+	created, err := api.CreateAssistant(ctx, request)
+	if err != nil || created.AssistantID == nil || *created.AssistantID != "example" {
+		t.Fatalf("create: response = %#v, error = %v", created, err)
+	}
+	if err := api.UpdateAssistant(ctx, *created.AssistantID, request); err != nil {
+		t.Fatal(err)
+	}
+	read, err := api.GetAssistant(ctx, *created.AssistantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(read.Categories) != 2 || read.Categories[0] != "devops" || read.Categories[1] != "engineering" {
+		t.Errorf("unexpected categories: %v", read.Categories)
+	}
+	if read.ToolPermissions == nil || read.ToolPermissions.AllowOverride == nil || *read.ToolPermissions.AllowOverride {
+		t.Errorf("expected explicit allow_override = false, got %#v", read.ToolPermissions)
+	}
+	read, err = api.GetAssistant(ctx, "string-categories")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(read.Categories) != 2 || read.Categories[0] != "devops" || read.Categories[1] != "engineering" {
+		t.Errorf("unexpected string categories: %v", read.Categories)
+	}
+}
+
 func TestClientReusesOAuthToken(t *testing.T) {
 	var tokens atomic.Int32
 	mux := http.NewServeMux()

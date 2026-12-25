@@ -51,6 +51,57 @@ variable "conversation_starters" {
   default     = null
 }
 
+variable "file_attachment_enabled" {
+  type        = bool
+  description = "Enable file attachments"
+  default     = null
+}
+
+variable "interactive_enabled" {
+  type        = bool
+  description = "Enable interactive mode"
+  default     = null
+}
+
+variable "hide_tool_outputs" {
+  type        = bool
+  description = "Hide tool outputs"
+  default     = null
+}
+
+variable "effort" {
+  type        = string
+  description = "Model reasoning effort: low, medium, high, xhigh, or max"
+  default     = null
+
+  validation {
+    condition     = var.effort == null ? true : contains(["low", "medium", "high", "xhigh", "max"], var.effort)
+    error_message = "Effort must be low, medium, high, xhigh, or max."
+  }
+}
+
+variable "disabled_context_tools" {
+  type        = list(string)
+  description = "Names of disabled context tools"
+  default     = null
+}
+
+variable "tool_permissions" {
+  type = object({
+    tool_call_policy = optional(string)
+    allow_override   = optional(bool)
+  })
+  description = "Tool call approval settings"
+  default     = null
+
+  validation {
+    condition = try(var.tool_permissions.tool_call_policy, null) == null ? true : contains(
+      ["ask_for_approval", "auto_approve", "approve_for_me"], var.tool_permissions.tool_call_policy
+    )
+    error_message = "Tool call policy must be ask_for_approval, auto_approve, or approve_for_me."
+  }
+}
+
 variable "shared" {
   type        = bool
   description = "Whether the assistant is shared"
@@ -137,8 +188,27 @@ variable "type" {
 
 variable "categories" {
   type        = list(string)
-  description = "List of categories (max 3)"
+  description = "Exact CodeMie category IDs (at most three)"
   default     = null
+
+  validation {
+    condition     = var.categories == null ? true : length(var.categories) <= 3
+    error_message = "Specify at most three CodeMie category IDs."
+  }
+}
+
+variable "strict_category_validation" {
+  type        = bool
+  description = "Require category IDs to match known CodeMie IDs or additional_category_ids"
+  default     = false
+  nullable    = false
+}
+
+variable "additional_category_ids" {
+  type        = set(string)
+  description = "Deployment-specific category IDs accepted when strict_category_validation is enabled"
+  default     = []
+  nullable    = false
 }
 
 variable "source_assistant_id" {

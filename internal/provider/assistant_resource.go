@@ -9,6 +9,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -42,6 +44,7 @@ type assistantModel struct {
 	LLMModelType              types.String         `tfsdk:"llm_model_type"`
 	EnableImageGeneration     types.Bool           `tfsdk:"enable_image_generation"`
 	ImageGenerationModel      types.String         `tfsdk:"image_generation_model"`
+	FileAttachmentEnabled     types.Bool           `tfsdk:"file_attachment_enabled"`
 	Toolkits                  jsontypes.Normalized `tfsdk:"toolkits"`
 	ConversationStarters      types.List           `tfsdk:"conversation_starters"`
 	Shared                    types.Bool           `tfsdk:"shared"`
@@ -51,11 +54,16 @@ type assistantModel struct {
 	PlanPrompt                types.String         `tfsdk:"plan_prompt"`
 	Slug                      types.String         `tfsdk:"slug"`
 	Temperature               types.Float64        `tfsdk:"temperature"`
+	Effort                    types.String         `tfsdk:"effort"`
 	TopP                      types.Float64        `tfsdk:"top_p"`
 	ToolsTokensSizeLimit      types.Int64          `tfsdk:"tools_tokens_size_limit"`
 	SmartToolSelectionEnabled types.Bool           `tfsdk:"smart_tool_selection_enabled"`
 	HedgingConfig             jsontypes.Normalized `tfsdk:"hedging_config"`
 	InteractiveFeatures       jsontypes.Normalized `tfsdk:"interactive_features"`
+	InteractiveEnabled        types.Bool           `tfsdk:"interactive_enabled"`
+	HideToolOutputs           types.Bool           `tfsdk:"hide_tool_outputs"`
+	DisabledContextTools      types.List           `tfsdk:"disabled_context_tools"`
+	ToolPermissions           types.Object         `tfsdk:"tool_permissions"`
 	MCPServers                jsontypes.Normalized `tfsdk:"mcp_servers"`
 	AssistantIDs              types.List           `tfsdk:"assistant_ids"`
 	EnabledBuiltinSubagents   types.List           `tfsdk:"enabled_builtin_subagents"`
@@ -107,6 +115,18 @@ func stringListAttr(description string, validators ...validator.List) schema.Lis
 }
 func (r *assistantResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{Description: "Manages a CodeMie assistant.", Attributes: map[string]schema.Attribute{
+		"file_attachment_enabled": schema.BoolAttribute{Optional: true, Computed: true, Description: "Enable file attachments."},
+		"interactive_enabled":     schema.BoolAttribute{Optional: true, Computed: true, Description: "Enable interactive mode."},
+		"hide_tool_outputs":       schema.BoolAttribute{Optional: true, Computed: true, Description: "Hide tool outputs."},
+		"effort":                  schema.StringAttribute{Optional: true, Computed: true, Description: "Model reasoning effort.", Validators: []validator.String{stringvalidator.OneOf("low", "medium", "high", "xhigh", "max")}},
+		"disabled_context_tools":  schema.ListAttribute{Optional: true, Computed: true, ElementType: types.StringType, Description: "Names of disabled context tools."},
+		"tool_permissions": schema.SingleNestedAttribute{
+			Optional: true, Computed: true, Description: "Tool call approval settings.",
+			Attributes: map[string]schema.Attribute{
+				"tool_call_policy": schema.StringAttribute{Optional: true, Computed: true, Description: "Tool call approval policy.", Validators: []validator.String{stringvalidator.OneOf("ask_for_approval", "auto_approve", "approve_for_me")}},
+				"allow_override":   schema.BoolAttribute{Optional: true, Computed: true, Description: "Allow overriding the tool call policy."},
+			},
+		},
 		"id": schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}}, "name": schema.StringAttribute{Required: true}, "description": schema.StringAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}}, "system_prompt": schema.StringAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}}, "project": schema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("demo"), PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 		"context": jsonAttr("JSON array of assistant context objects."), "icon_url": schema.StringAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}}, "llm_model_type": schema.StringAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}}, "enable_image_generation": schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}}, "image_generation_model": schema.StringAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}}, "toolkits": jsonAttr("JSON array of toolkit configurations."),
 		"conversation_starters": stringListAttr("Conversation starter strings."), "shared": schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}}, "is_react": schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}}, "is_global": schema.BoolAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}}, "agent_mode": schema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("general"), PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}}, "plan_prompt": schema.StringAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}}, "slug": schema.StringAttribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}}, "temperature": schema.Float64Attribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.Float64{float64planmodifier.UseStateForUnknown()}}, "top_p": schema.Float64Attribute{Optional: true, Computed: true, PlanModifiers: []planmodifier.Float64{float64planmodifier.UseStateForUnknown()}}, "tools_tokens_size_limit": schema.Int64Attribute{Optional: true, Computed: true, Validators: []validator.Int64{int64validator.AtLeast(1)}, PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()}}, "smart_tool_selection_enabled": schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}},
@@ -115,7 +135,7 @@ func (r *assistantResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 	}}
 }
 
-func (m *assistantModel) request(ctx context.Context) (*client.AssistantRequest, error) {
+func (m *assistantModel) request(ctx context.Context, config *assistantModel) (*client.AssistantRequest, error) {
 	conversation, d := modelutil.StringSlice(ctx, m.ConversationStarters)
 	if d.HasError() {
 		return nil, fmt.Errorf("convert conversation_starters: %s", d.Errors()[0].Summary())
@@ -132,11 +152,51 @@ func (m *assistantModel) request(ctx context.Context) (*client.AssistantRequest,
 	if d.HasError() {
 		return nil, fmt.Errorf("convert skill_ids: %s", d.Errors()[0].Summary())
 	}
-	categories, d := modelutil.StringSlice(ctx, m.Categories)
-	if d.HasError() {
-		return nil, fmt.Errorf("convert categories: %s", d.Errors()[0].Summary())
+	body := &client.AssistantRequest{Name: m.Name.ValueString(), Description: modelutil.StringPointer(m.Description), SystemPrompt: modelutil.StringPointer(m.SystemPrompt), Project: m.Project.ValueString(), Context: modelutil.RawJSON(m.Context), IconURL: modelutil.StringPointer(m.IconURL), LLMModelType: modelutil.StringPointer(m.LLMModelType), EnableImageGeneration: modelutil.BoolPointer(m.EnableImageGeneration), ImageGenerationModel: modelutil.StringPointer(m.ImageGenerationModel), Toolkits: modelutil.RawJSON(m.Toolkits), ConversationStarters: conversation, Shared: modelutil.BoolPointer(m.Shared), IsReact: modelutil.BoolPointer(m.IsReact), IsGlobal: modelutil.BoolPointer(m.IsGlobal), AgentMode: modelutil.StringPointer(m.AgentMode), PlanPrompt: modelutil.StringPointer(m.PlanPrompt), Slug: modelutil.StringPointer(m.Slug), Temperature: modelutil.Float64Pointer(m.Temperature), TopP: modelutil.Float64Pointer(m.TopP), ToolsTokensSizeLimit: modelutil.Int64Pointer(m.ToolsTokensSizeLimit), SmartToolSelectionEnabled: modelutil.BoolPointer(m.SmartToolSelectionEnabled), HedgingConfig: modelutil.RawJSON(m.HedgingConfig), InteractiveFeatures: modelutil.RawJSON(m.InteractiveFeatures), MCPServers: modelutil.RawJSON(m.MCPServers), AssistantIDs: assistantIDs, EnabledBuiltinSubagents: subagents, SkillIDs: skills, Bedrock: modelutil.RawJSON(m.Bedrock), BedrockAgentcoreRuntime: modelutil.RawJSON(m.BedrockAgentcoreRuntime), Type: modelutil.StringPointer(m.Type), AgentCard: modelutil.RawJSON(m.AgentCard), PromptVariables: modelutil.RawJSON(m.PromptVariables), CustomMetadata: modelutil.RawJSON(m.CustomMetadata), SourceAssistantID: modelutil.StringPointer(m.SourceAssistantID), GuardrailAssignments: modelutil.RawJSON(m.GuardrailAssignments), SkipIntegrationValidation: modelutil.BoolPointer(m.SkipIntegrationValidation)}
+	if !config.FileAttachmentEnabled.IsNull() {
+		body.FileAttachmentEnabled = modelutil.BoolPointer(m.FileAttachmentEnabled)
 	}
-	return &client.AssistantRequest{Name: m.Name.ValueString(), Description: modelutil.StringPointer(m.Description), SystemPrompt: modelutil.StringPointer(m.SystemPrompt), Project: m.Project.ValueString(), Context: modelutil.RawJSON(m.Context), IconURL: modelutil.StringPointer(m.IconURL), LLMModelType: modelutil.StringPointer(m.LLMModelType), EnableImageGeneration: modelutil.BoolPointer(m.EnableImageGeneration), ImageGenerationModel: modelutil.StringPointer(m.ImageGenerationModel), Toolkits: modelutil.RawJSON(m.Toolkits), ConversationStarters: conversation, Shared: modelutil.BoolPointer(m.Shared), IsReact: modelutil.BoolPointer(m.IsReact), IsGlobal: modelutil.BoolPointer(m.IsGlobal), AgentMode: modelutil.StringPointer(m.AgentMode), PlanPrompt: modelutil.StringPointer(m.PlanPrompt), Slug: modelutil.StringPointer(m.Slug), Temperature: modelutil.Float64Pointer(m.Temperature), TopP: modelutil.Float64Pointer(m.TopP), ToolsTokensSizeLimit: modelutil.Int64Pointer(m.ToolsTokensSizeLimit), SmartToolSelectionEnabled: modelutil.BoolPointer(m.SmartToolSelectionEnabled), HedgingConfig: modelutil.RawJSON(m.HedgingConfig), InteractiveFeatures: modelutil.RawJSON(m.InteractiveFeatures), MCPServers: modelutil.RawJSON(m.MCPServers), AssistantIDs: assistantIDs, EnabledBuiltinSubagents: subagents, SkillIDs: skills, Bedrock: modelutil.RawJSON(m.Bedrock), BedrockAgentcoreRuntime: modelutil.RawJSON(m.BedrockAgentcoreRuntime), Type: modelutil.StringPointer(m.Type), AgentCard: modelutil.RawJSON(m.AgentCard), Categories: categories, PromptVariables: modelutil.RawJSON(m.PromptVariables), CustomMetadata: modelutil.RawJSON(m.CustomMetadata), SourceAssistantID: modelutil.StringPointer(m.SourceAssistantID), GuardrailAssignments: modelutil.RawJSON(m.GuardrailAssignments), SkipIntegrationValidation: modelutil.BoolPointer(m.SkipIntegrationValidation)}, nil
+	if !config.InteractiveEnabled.IsNull() {
+		body.InteractiveEnabled = modelutil.BoolPointer(m.InteractiveEnabled)
+	}
+	if !config.HideToolOutputs.IsNull() {
+		body.HideToolOutputs = modelutil.BoolPointer(m.HideToolOutputs)
+	}
+	if !config.Effort.IsNull() {
+		body.Effort = modelutil.StringPointer(m.Effort)
+	}
+	if !config.Categories.IsNull() {
+		categories, d := modelutil.StringSlice(ctx, m.Categories)
+		if d.HasError() {
+			return nil, fmt.Errorf("convert categories: %s", d.Errors()[0].Summary())
+		}
+		if !m.Categories.IsNull() && !m.Categories.IsUnknown() {
+			categories = append([]string{}, categories...)
+			body.Categories = &categories
+		}
+	}
+	if !config.DisabledContextTools.IsNull() {
+		disabledTools, d := modelutil.StringSlice(ctx, m.DisabledContextTools)
+		if d.HasError() {
+			return nil, fmt.Errorf("convert disabled_context_tools: %s", d.Errors()[0].Summary())
+		}
+		if !m.DisabledContextTools.IsNull() && !m.DisabledContextTools.IsUnknown() {
+			disabledTools = append([]string{}, disabledTools...)
+			body.DisabledContextTools = &disabledTools
+		}
+	}
+	if !config.ToolPermissions.IsNull() && !m.ToolPermissions.IsNull() && !m.ToolPermissions.IsUnknown() {
+		body.ToolPermissions = &client.ToolPermissions{}
+		planned := m.ToolPermissions.Attributes()
+		configured := config.ToolPermissions.Attributes()
+		if config.ToolPermissions.IsUnknown() || !configured["tool_call_policy"].IsNull() {
+			body.ToolPermissions.ToolCallPolicy = modelutil.StringPointer(planned["tool_call_policy"].(types.String))
+		}
+		if config.ToolPermissions.IsUnknown() || !configured["allow_override"].IsNull() {
+			body.ToolPermissions.AllowOverride = modelutil.BoolPointer(planned["allow_override"].(types.Bool))
+		}
+	}
+	return body, nil
 }
 
 func (m *assistantModel) hydrate(ctx context.Context, a *client.Assistant) error {
@@ -166,6 +226,19 @@ func (m *assistantModel) hydrate(ctx context.Context, a *client.Assistant) error
 	m.SmartToolSelectionEnabled = modelutil.BoolFromPtr(a.SmartToolSelectionEnabled)
 	m.HedgingConfig = modelutil.NormalizedJSON(a.HedgingConfig, "null")
 	m.InteractiveFeatures = modelutil.NormalizedJSON(a.InteractiveFeatures, "null")
+	m.FileAttachmentEnabled = modelutil.BoolFromPtr(a.FileAttachmentEnabled)
+	m.InteractiveEnabled = modelutil.BoolFromPtr(a.InteractiveEnabled)
+	m.HideToolOutputs = modelutil.BoolFromPtr(a.HideToolOutputs)
+	m.Effort = modelutil.StringFromPtr(a.Effort)
+	m.DisabledContextTools, _ = modelutil.StringList(ctx, a.DisabledContextTools)
+	permissionTypes := map[string]attr.Type{"tool_call_policy": types.StringType, "allow_override": types.BoolType}
+	m.ToolPermissions = types.ObjectNull(permissionTypes)
+	if a.ToolPermissions != nil {
+		m.ToolPermissions = types.ObjectValueMust(permissionTypes, map[string]attr.Value{
+			"tool_call_policy": modelutil.StringFromPtr(a.ToolPermissions.ToolCallPolicy),
+			"allow_override":   modelutil.BoolFromPtr(a.ToolPermissions.AllowOverride),
+		})
+	}
 	m.MCPServers = modelutil.NormalizedJSON(a.MCPServers, "[]")
 	m.AssistantIDs, _ = modelutil.StringList(ctx, a.AssistantIDs)
 	m.EnabledBuiltinSubagents, _ = modelutil.StringList(ctx, a.EnabledBuiltinSubagents)
@@ -182,12 +255,13 @@ func (m *assistantModel) hydrate(ctx context.Context, a *client.Assistant) error
 }
 
 func (r *assistantResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var m assistantModel
+	var m, config assistantModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	body, err := m.request(ctx)
+	body, err := m.request(ctx, &config)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid assistant configuration", err.Error())
 		return
@@ -226,12 +300,13 @@ func (r *assistantResource) Read(ctx context.Context, req resource.ReadRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 func (r *assistantResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var m assistantModel
+	var m, config assistantModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	body, err := m.request(ctx)
+	body, err := m.request(ctx, &config)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid assistant configuration", err.Error())
 		return
