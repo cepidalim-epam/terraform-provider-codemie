@@ -116,6 +116,20 @@ func StringSlice(ctx context.Context, value types.List) ([]string, diag.Diagnost
 	return result, diags
 }
 
+func ConfiguredStringSlice(ctx context.Context, planned, configured types.List) (*[]string, diag.Diagnostics) {
+	if configured.IsNull() || planned.IsNull() || planned.IsUnknown() {
+		return nil, nil
+	}
+	values, diags := StringSlice(ctx, planned)
+	if diags.HasError() {
+		return nil, diags
+	}
+	if values == nil {
+		values = []string{}
+	}
+	return &values, diags
+}
+
 func StringList(ctx context.Context, value []string) (types.List, diag.Diagnostics) {
 	if value == nil {
 		value = []string{}

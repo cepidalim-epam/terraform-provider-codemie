@@ -14,11 +14,11 @@ type SkillCreateRequest struct {
 	Content                 string          `json:"content"`
 	Project                 string          `json:"project"`
 	Visibility              *string         `json:"visibility,omitempty"`
-	Categories              []string        `json:"categories,omitempty"`
+	Categories              *[]string       `json:"categories,omitempty"`
 	Toolkits                json.RawMessage `json:"toolkits,omitempty"`
 	MCPServers              json.RawMessage `json:"mcp_servers,omitempty"`
 	CompanionFiles          json.RawMessage `json:"companion_files,omitempty"`
-	EnabledBuiltinSubagents []string        `json:"enabled_builtin_subagents,omitempty"`
+	EnabledBuiltinSubagents *[]string       `json:"enabled_builtin_subagents,omitempty"`
 }
 
 // SkillUpdateRequest mirrors the OpenAPI SkillUpdateRequest schema used by
@@ -29,11 +29,11 @@ type SkillUpdateRequest struct {
 	Content                 *string         `json:"content,omitempty"`
 	Project                 *string         `json:"project,omitempty"`
 	Visibility              *string         `json:"visibility,omitempty"`
-	Categories              []string        `json:"categories,omitempty"`
+	Categories              *[]string       `json:"categories,omitempty"`
 	Toolkits                json.RawMessage `json:"toolkits,omitempty"`
 	MCPServers              json.RawMessage `json:"mcp_servers,omitempty"`
 	CompanionFiles          json.RawMessage `json:"companion_files,omitempty"`
-	EnabledBuiltinSubagents []string        `json:"enabled_builtin_subagents,omitempty"`
+	EnabledBuiltinSubagents *[]string       `json:"enabled_builtin_subagents,omitempty"`
 }
 
 // SkillDetailResponse mirrors the OpenAPI SkillDetailResponse schema

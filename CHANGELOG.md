@@ -23,3 +23,6 @@
 - Added assistant settings for file attachments, disabled context tools, reasoning effort, interactive mode, tool output visibility, and tool call permissions.
 - Added assistant module validation for at most three categories and opt-in validation against known or deployment-specific category IDs.
 - Documented the required resource type and ID for webhook integrations.
+
+## 0.4.1 - Unreleased
+- Fixed assistant and skill requests to send explicitly empty lists without sending omitted fields. This prevents inconsistent Terraform state when clearing built-in subagents and other list settings.

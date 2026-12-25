@@ -136,19 +136,19 @@ func (r *assistantResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 }
 
 func (m *assistantModel) request(ctx context.Context, config *assistantModel) (*client.AssistantRequest, error) {
-	conversation, d := modelutil.StringSlice(ctx, m.ConversationStarters)
+	conversation, d := modelutil.ConfiguredStringSlice(ctx, m.ConversationStarters, config.ConversationStarters)
 	if d.HasError() {
 		return nil, fmt.Errorf("convert conversation_starters: %s", d.Errors()[0].Summary())
 	}
-	assistantIDs, d := modelutil.StringSlice(ctx, m.AssistantIDs)
+	assistantIDs, d := modelutil.ConfiguredStringSlice(ctx, m.AssistantIDs, config.AssistantIDs)
 	if d.HasError() {
 		return nil, fmt.Errorf("convert assistant_ids: %s", d.Errors()[0].Summary())
 	}
-	subagents, d := modelutil.StringSlice(ctx, m.EnabledBuiltinSubagents)
+	subagents, d := modelutil.ConfiguredStringSlice(ctx, m.EnabledBuiltinSubagents, config.EnabledBuiltinSubagents)
 	if d.HasError() {
 		return nil, fmt.Errorf("convert enabled_builtin_subagents: %s", d.Errors()[0].Summary())
 	}
-	skills, d := modelutil.StringSlice(ctx, m.SkillIDs)
+	skills, d := modelutil.ConfiguredStringSlice(ctx, m.SkillIDs, config.SkillIDs)
 	if d.HasError() {
 		return nil, fmt.Errorf("convert skill_ids: %s", d.Errors()[0].Summary())
 	}
@@ -165,25 +165,13 @@ func (m *assistantModel) request(ctx context.Context, config *assistantModel) (*
 	if !config.Effort.IsNull() {
 		body.Effort = modelutil.StringPointer(m.Effort)
 	}
-	if !config.Categories.IsNull() {
-		categories, d := modelutil.StringSlice(ctx, m.Categories)
-		if d.HasError() {
-			return nil, fmt.Errorf("convert categories: %s", d.Errors()[0].Summary())
-		}
-		if !m.Categories.IsNull() && !m.Categories.IsUnknown() {
-			categories = append([]string{}, categories...)
-			body.Categories = &categories
-		}
+	body.Categories, d = modelutil.ConfiguredStringSlice(ctx, m.Categories, config.Categories)
+	if d.HasError() {
+		return nil, fmt.Errorf("convert categories: %s", d.Errors()[0].Summary())
 	}
-	if !config.DisabledContextTools.IsNull() {
-		disabledTools, d := modelutil.StringSlice(ctx, m.DisabledContextTools)
-		if d.HasError() {
-			return nil, fmt.Errorf("convert disabled_context_tools: %s", d.Errors()[0].Summary())
-		}
-		if !m.DisabledContextTools.IsNull() && !m.DisabledContextTools.IsUnknown() {
-			disabledTools = append([]string{}, disabledTools...)
-			body.DisabledContextTools = &disabledTools
-		}
+	body.DisabledContextTools, d = modelutil.ConfiguredStringSlice(ctx, m.DisabledContextTools, config.DisabledContextTools)
+	if d.HasError() {
+		return nil, fmt.Errorf("convert disabled_context_tools: %s", d.Errors()[0].Summary())
 	}
 	if !config.ToolPermissions.IsNull() && !m.ToolPermissions.IsNull() && !m.ToolPermissions.IsUnknown() {
 		body.ToolPermissions = &client.ToolPermissions{}

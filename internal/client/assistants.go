@@ -29,7 +29,7 @@ type AssistantRequest struct {
 	ImageGenerationModel      *string          `json:"image_generation_model,omitempty"`
 	FileAttachmentEnabled     *bool            `json:"file_attachment_enabled,omitempty"`
 	Toolkits                  json.RawMessage  `json:"toolkits,omitempty"`
-	ConversationStarters      []string         `json:"conversation_starters,omitempty"`
+	ConversationStarters      *[]string        `json:"conversation_starters,omitempty"`
 	Shared                    *bool            `json:"shared,omitempty"`
 	IsReact                   *bool            `json:"is_react,omitempty"`
 	IsGlobal                  *bool            `json:"is_global,omitempty"`
@@ -48,9 +48,9 @@ type AssistantRequest struct {
 	DisabledContextTools      *[]string        `json:"disabled_context_tools,omitempty"`
 	ToolPermissions           *ToolPermissions `json:"tool_permissions,omitempty"`
 	MCPServers                json.RawMessage  `json:"mcp_servers,omitempty"`
-	AssistantIDs              []string         `json:"assistant_ids,omitempty"`
-	EnabledBuiltinSubagents   []string         `json:"enabled_builtin_subagents,omitempty"`
-	SkillIDs                  []string         `json:"skill_ids,omitempty"`
+	AssistantIDs              *[]string        `json:"assistant_ids,omitempty"`
+	EnabledBuiltinSubagents   *[]string        `json:"enabled_builtin_subagents,omitempty"`
+	SkillIDs                  *[]string        `json:"skill_ids,omitempty"`
 	Bedrock                   json.RawMessage  `json:"bedrock,omitempty"`
 	BedrockAgentcoreRuntime   json.RawMessage  `json:"bedrock_agentcore_runtime,omitempty"`
 	Type                      *string          `json:"type,omitempty"`

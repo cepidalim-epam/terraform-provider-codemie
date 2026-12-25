@@ -70,26 +70,26 @@ func (r *skillResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 		"enabled_builtin_subagents": schema.ListAttribute{Optional: true, Computed: true, ElementType: types.StringType, PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()}},
 	}}
 }
-func (m *skillModel) values(ctx context.Context) ([]string, []string, error) {
-	categories, d := modelutil.StringSlice(ctx, m.Categories)
+func (m *skillModel) values(ctx context.Context, config *skillModel) (*[]string, *[]string, error) {
+	categories, d := modelutil.ConfiguredStringSlice(ctx, m.Categories, config.Categories)
 	if d.HasError() {
 		return nil, nil, fmt.Errorf("convert categories: %s", d.Errors()[0].Summary())
 	}
-	subs, d := modelutil.StringSlice(ctx, m.EnabledBuiltinSubagents)
+	subs, d := modelutil.ConfiguredStringSlice(ctx, m.EnabledBuiltinSubagents, config.EnabledBuiltinSubagents)
 	if d.HasError() {
 		return nil, nil, fmt.Errorf("convert enabled_builtin_subagents: %s", d.Errors()[0].Summary())
 	}
 	return categories, subs, nil
 }
-func (m *skillModel) createRequest(ctx context.Context) (*client.SkillCreateRequest, error) {
-	cats, subs, err := m.values(ctx)
+func (m *skillModel) createRequest(ctx context.Context, config *skillModel) (*client.SkillCreateRequest, error) {
+	cats, subs, err := m.values(ctx, config)
 	if err != nil {
 		return nil, err
 	}
 	return &client.SkillCreateRequest{Name: m.Name.ValueString(), Description: m.Description.ValueString(), Content: m.Content.ValueString(), Project: m.Project.ValueString(), Visibility: stringPointerDefault(m.Visibility, "private"), Categories: cats, Toolkits: modelutil.RawJSON(m.Toolkits), MCPServers: modelutil.RawJSON(m.MCPServers), CompanionFiles: modelutil.RawJSON(m.CompanionFiles), EnabledBuiltinSubagents: subs}, nil
 }
-func (m *skillModel) updateRequest(ctx context.Context) (*client.SkillUpdateRequest, error) {
-	cats, subs, err := m.values(ctx)
+func (m *skillModel) updateRequest(ctx context.Context, config *skillModel) (*client.SkillUpdateRequest, error) {
+	cats, subs, err := m.values(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -110,12 +110,13 @@ func (m *skillModel) hydrate(ctx context.Context, s *client.SkillDetailResponse)
 	m.EnabledBuiltinSubagents, _ = modelutil.StringList(ctx, s.EnabledBuiltinSubagents)
 }
 func (r *skillResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var m skillModel
+	var m, config skillModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	body, err := m.createRequest(ctx)
+	body, err := m.createRequest(ctx, &config)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid skill configuration", err.Error())
 		return
@@ -152,12 +153,13 @@ func (r *skillResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 func (r *skillResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var m skillModel
+	var m, config skillModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	body, err := m.updateRequest(ctx)
+	body, err := m.updateRequest(ctx, &config)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid skill configuration", err.Error())
 		return
