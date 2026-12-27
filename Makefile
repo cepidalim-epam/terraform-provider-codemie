@@ -1,5 +1,5 @@
 BINARY=terraform-provider-codemie
-VERSION?=0.4.1
+VERSION?=0.4.2
 OS_ARCH?=darwin_arm64
 
 default: build

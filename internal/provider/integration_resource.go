@@ -149,7 +149,7 @@ func (m integrationModel) validateCreateConfiguration() error {
 	if m.CredentialType.IsNull() || m.CredentialType.IsUnknown() || !contains(supportedIntegrationTypes, m.CredentialType.ValueString()) {
 		return fmt.Errorf("credential_type must be configured as one of %s", strings.Join(supportedIntegrationTypes, ", "))
 	}
-	if m.CredentialValues.IsNull() || m.CredentialValues.IsUnknown() {
+	if m.CredentialValues.IsNull() {
 		return fmt.Errorf("credential_values must be configured to create an integration")
 	}
 	return nil
@@ -295,6 +295,10 @@ func (r *integrationResource) ModifyPlan(ctx context.Context, req resource.Modif
 	var plan integrationModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() || !plan.ID.IsUnknown() {
+		return
+	}
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("credential_values"), &plan.CredentialValues)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 	if err := plan.validateCreateConfiguration(); err != nil {

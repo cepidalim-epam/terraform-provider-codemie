@@ -75,6 +75,47 @@ func TestIntegrationCreatePreflightRejectsUnresolvedFields(t *testing.T) {
 	}
 }
 
+func TestIntegrationModifyPlanDistinguishesUnknownAndMissingCredentials(t *testing.T) {
+	ctx := context.Background()
+	integration := &integrationResource{}
+	var schemaResponse resource.SchemaResponse
+	integration.Schema(ctx, resource.SchemaRequest{}, &schemaResponse)
+	model := integrationModel{
+		ID: types.StringUnknown(), Scope: types.StringValue("project"),
+		ProjectName: types.StringValue("example-project"), Alias: types.StringValue("scheduler"),
+		CredentialType: types.StringValue("Scheduler"), CredentialValues: jsontypes.NewNormalizedUnknown(),
+	}
+	plan := tfsdk.Plan{Schema: schemaResponse.Schema}
+	if diagnostics := plan.Set(ctx, model); diagnostics.HasError() {
+		t.Fatalf("build plan: %v", diagnostics)
+	}
+	for _, test := range []struct {
+		name        string
+		credentials jsontypes.Normalized
+		wantError   bool
+	}{
+		{name: "configured but unknown", credentials: jsontypes.NewNormalizedUnknown()},
+		{name: "omitted", credentials: jsontypes.NewNormalizedNull(), wantError: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			config := tfsdk.Plan{Schema: schemaResponse.Schema}
+			configModel := model
+			configModel.ID = types.StringNull()
+			configModel.CredentialValues = test.credentials
+			if diagnostics := config.Set(ctx, configModel); diagnostics.HasError() {
+				t.Fatalf("build config: %v", diagnostics)
+			}
+			var response resource.ModifyPlanResponse
+			integration.ModifyPlan(ctx, resource.ModifyPlanRequest{
+				Plan: plan, Config: tfsdk.Config{Raw: config.Raw, Schema: config.Schema},
+			}, &response)
+			if response.Diagnostics.HasError() != test.wantError {
+				t.Fatalf("want error %t, got diagnostics: %v", test.wantError, response.Diagnostics)
+			}
+		})
+	}
+}
+
 func TestIntegrationCreatePreservesSecretsAcrossRefresh(t *testing.T) {
 	var record map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
